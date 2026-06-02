@@ -1,0 +1,14 @@
+---
+# Collections required to run this playbook. The Red Hat "Ansible Network"
+# or "minimal" execution environments already contain kubernetes.core and
+# ansible.controller; nokia.srlinux / cisco.ios are pulled for device config.
+collections:
+  - name: kubernetes.core
+    version: ">=3.0.0"
+  - name: ansible.controller        # job template / inventory automation (part of AAP)
+  - name: ansible.eda               # EDA project / activation automation (part of AAP)
+  - name: nokia.srlinux             # manage SR Linux over JSON-RPC (default NOS)
+    version: ">=0.4.0"
+  - name: cisco.ios                 # used when router_nos == cisco_iol
+  - name: ansible.netcommon
+  - name: ansible.utils

@@ -1,0 +1,85 @@
+---
+# Cisco IOL path. Requires a user-supplied, CML-licensed IOL container image
+# (cisco_iol_image). Structure mirrors the SR Linux path so the rest of the
+# workflow (controller registration, EDA, attendee playbooks) is identical -
+# only the device collection changes (cisco.ios instead of nokia.srlinux).
+
+- name: Fail early if no IOL image was provided
+  ansible.builtin.assert:
+    that: cisco_iol_image | length > 0
+    fail_msg: >-
+      router_nos=cisco_iol requires cisco_iol_image to point at a registry that
+      holds a CML-licensed IOL image you built/pushed. See README "Cisco IOL
+      upgrade path". To use the free default instead, set router_nos=srlinux.
+
+- name: Ensure router namespace exists
+  kubernetes.core.k8s:
+    host: "{{ openshift_api_url | default(omit, true) }}"
+    api_key: "{{ openshift_api_token | default(omit, true) }}"
+    validate_certs: "{{ controller_validate_certs }}"
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: "{{ router_namespace }}"
+        labels: "{{ router_labels }}"
+
+- name: Ensure service account + privileged SCC binding
+  kubernetes.core.k8s:
+    host: "{{ openshift_api_url | default(omit, true) }}"
+    api_key: "{{ openshift_api_token | default(omit, true) }}"
+    validate_certs: "{{ controller_validate_certs }}"
+    definition: "{{ item }}"
+  loop:
+    - apiVersion: v1
+      kind: ServiceAccount
+      metadata: {name: network-lab, namespace: "{{ router_namespace }}"}
+    - apiVersion: rbac.authorization.k8s.io/v1
+      kind: RoleBinding
+      metadata: {name: network-lab-scc-privileged, namespace: "{{ router_namespace }}"}
+      roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: "system:openshift:scc:privileged"}
+      subjects: [{kind: ServiceAccount, name: network-lab, namespace: "{{ router_namespace }}"}]
+
+- name: Deploy each Cisco IOL router (Deployment + Service)
+  kubernetes.core.k8s:
+    host: "{{ openshift_api_url | default(omit, true) }}"
+    api_key: "{{ openshift_api_token | default(omit, true) }}"
+    validate_certs: "{{ controller_validate_certs }}"
+    definition: "{{ lookup('ansible.builtin.template', item.1) | from_yaml }}"
+  loop: "{{ router_records | product(['cisco-iol-deployment.yaml.j2', 'srlinux-service.yaml.j2']) | list }}"
+  loop_control:
+    label: "{{ item.0.name }} <- {{ item.1 }}"
+  vars:
+    router_name: "{{ item.0.name }}"
+    router_index: "{{ item.0.index }}"
+
+- name: Wait for each IOL pod to be Ready
+  kubernetes.core.k8s_info:
+    host: "{{ openshift_api_url | default(omit, true) }}"
+    api_key: "{{ openshift_api_token | default(omit, true) }}"
+    validate_certs: "{{ controller_validate_certs }}"
+    kind: Pod
+    namespace: "{{ router_namespace }}"
+    label_selectors: ["app={{ item.name }}"]
+    wait: true
+    wait_condition: {type: Ready, status: "True"}
+    wait_timeout: 360
+  loop: "{{ router_records }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Apply IOS config to each IOL router
+  cisco.ios.ios_config:
+    src: "{{ lookup('ansible.builtin.template', 'cisco-iol-config.ios.j2') }}"
+  vars:
+    ansible_host: "{{ item.name }}.{{ router_namespace }}.svc"
+    ansible_user: "{{ cisco_iol_username }}"
+    ansible_password: "{{ cisco_iol_password }}"
+    ansible_connection: ansible.netcommon.network_cli
+    ansible_network_os: cisco.ios.ios
+    router_name: "{{ item.name }}"
+    router_index: "{{ item.index }}"
+  loop: "{{ router_records }}"
+  loop_control:
+    label: "{{ item.name }}"
+  failed_when: false

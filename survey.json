@@ -1,0 +1,78 @@
+{
+  "name": "AddCisco2EDA Survey",
+  "description": "How many routers to add and which network OS to use.",
+  "spec": [
+    {
+      "question_name": "Number of routers",
+      "question_description": "How many routers to add to this environment.",
+      "variable": "router_count",
+      "type": "multiplechoice",
+      "choices": ["1", "2"],
+      "default": "1",
+      "required": true
+    },
+    {
+      "question_name": "Network OS",
+      "question_description": "srlinux = free Nokia SR Linux (default, no license). cisco_iol = real Cisco IOS (requires a licensed IOL image in cisco_iol_image).",
+      "variable": "router_nos",
+      "type": "multiplechoice",
+      "choices": ["srlinux", "cisco_iol"],
+      "default": "srlinux",
+      "required": true
+    },
+    {
+      "question_name": "Register routers in AAP Controller inventory",
+      "variable": "register_in_controller",
+      "type": "multiplechoice",
+      "choices": ["true", "false"],
+      "default": "true",
+      "required": true
+    },
+    {
+      "question_name": "Wire routers into Event-Driven Ansible",
+      "variable": "wire_eda",
+      "type": "multiplechoice",
+      "choices": ["true", "false"],
+      "default": "true",
+      "required": true
+    },
+    {
+      "question_name": "OpenShift API URL",
+      "question_description": "Leave blank to use the in-cluster service account / attached OpenShift credential.",
+      "variable": "openshift_api_url",
+      "type": "text",
+      "default": "",
+      "required": false
+    },
+    {
+      "question_name": "OpenShift API token",
+      "variable": "openshift_api_token",
+      "type": "password",
+      "default": "",
+      "required": false
+    },
+    {
+      "question_name": "Cisco IOL image (only if Network OS = cisco_iol)",
+      "question_description": "Registry path to your CML-licensed IOL container image.",
+      "variable": "cisco_iol_image",
+      "type": "text",
+      "default": "",
+      "required": false
+    },
+    {
+      "question_name": "SR Linux admin password",
+      "question_description": "Password for the SR Linux 'admin' user. A fresh srlinux container uses Nokia's published factory default (see README). Leave blank to fall back to the SRLINUX_ADMIN_PASSWORD environment variable.",
+      "variable": "srlinux_admin_password",
+      "type": "password",
+      "default": "",
+      "required": false
+    },
+    {
+      "question_name": "Cisco IOL password (only if Network OS = cisco_iol)",
+      "variable": "cisco_iol_password",
+      "type": "password",
+      "default": "",
+      "required": false
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+---
+# For running the example playbooks from a laptop instead of AAP.
+# First expose the routers locally:
+#   oc port-forward -n network-lab svc/r1 8080:80 57401:57400 8022:22
+# Then point ansible_host at 127.0.0.1 with the forwarded ports.
+#
+# Inside AAP you don't need this file - the routers are already in the
+# "Network Lab Routers" inventory with the right connection vars.
+all:
+  children:
+    srlinux:
+      hosts:
+        r1:
+          ansible_host: 127.0.0.1
+          ansible_httpapi_port: 8080
+      vars:
+        ansible_connection: ansible.netcommon.httpapi
+        ansible_network_os: nokia.srlinux.srlinux
+        ansible_user: admin
+        # export SRLINUX_ADMIN_PASSWORD before running (SR Linux factory default
+        # for a fresh container -- see README "Router credentials").
+        ansible_password: "{{ lookup('ansible.builtin.env', 'SRLINUX_ADMIN_PASSWORD') }}"
+        ansible_httpapi_use_ssl: false
+        loopback: "10.255.0.1"
+    ios:
+      hosts: {}
+      vars:
+        ansible_connection: ansible.netcommon.network_cli
+        ansible_network_os: cisco.ios.ios
+        ansible_user: admin
+        ansible_password: "{{ lookup('ansible.builtin.env', 'CISCO_IOL_PASSWORD') }}"

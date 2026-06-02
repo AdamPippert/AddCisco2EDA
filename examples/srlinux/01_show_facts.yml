@@ -1,0 +1,24 @@
+---
+# STARTER 1 (Nokia SR Linux): read state from the routers.
+# Target the "Network Lab Routers" inventory / "srlinux" group from AAP, or run
+# locally with examples/inventory-example.yml.
+#
+#   ansible-playbook -i examples/inventory-example.yml examples/srlinux/01_show_facts.yml
+- name: Show SR Linux facts
+  hosts: srlinux
+  gather_facts: false
+  tasks:
+    - name: Get hostname + version + interfaces from device state
+      nokia.srlinux.get:
+        paths:
+          - path: /system/name/host-name
+            datastore: state
+          - path: /platform/control[slot=A]/software-version
+            datastore: state
+          - path: /interface[name=*]/oper-state
+            datastore: state
+      register: facts
+
+    - name: Print
+      ansible.builtin.debug:
+        var: facts.result

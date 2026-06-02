@@ -1,0 +1,23 @@
+---
+# STARTER (Cisco IOS): only relevant when you deployed router_nos=cisco_iol.
+# Uses the cisco.ios collection - the genuine Cisco automation experience.
+- name: Cisco IOS facts + loopback
+  hosts: ios
+  gather_facts: false
+  tasks:
+    - name: Gather IOS facts
+      cisco.ios.ios_facts:
+        gather_subset: min
+      register: ios
+
+    - name: Show version + hostname
+      ansible.builtin.debug:
+        msg: "{{ ios.ansible_facts.ansible_net_hostname }} running {{ ios.ansible_facts.ansible_net_version }}"
+
+    - name: Configure a demo loopback (idempotent)
+      cisco.ios.ios_l3_interfaces:
+        config:
+          - name: Loopback100
+            ipv4:
+              - address: "192.0.2.{{ hostvars[inventory_hostname].loopback.split('.')[-1] | default('1') }}/32"
+        state: merged

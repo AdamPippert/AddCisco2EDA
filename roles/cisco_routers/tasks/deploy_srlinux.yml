@@ -1,0 +1,90 @@
+---
+# When the playbook runs inside an AAP execution environment with an OpenShift
+# credential, openshift_api_url / openshift_api_token are set from the survey.
+# When run locally, leave them empty and the module falls back to your current
+# kubeconfig / KUBECONFIG. The `| default(omit, true)` drops empty values so the
+# module uses its own auto-detection in that case.
+- name: Ensure router namespace exists
+  kubernetes.core.k8s:
+    host: "{{ openshift_api_url | default(omit, true) }}"
+    api_key: "{{ openshift_api_token | default(omit, true) }}"
+    validate_certs: "{{ controller_validate_certs }}"
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: "{{ router_namespace }}"
+        labels: "{{ router_labels }}"
+
+- name: Ensure service account for the routers
+  kubernetes.core.k8s:
+    host: "{{ openshift_api_url | default(omit, true) }}"
+    api_key: "{{ openshift_api_token | default(omit, true) }}"
+    validate_certs: "{{ controller_validate_certs }}"
+    definition:
+      apiVersion: v1
+      kind: ServiceAccount
+      metadata:
+        name: network-lab
+        namespace: "{{ router_namespace }}"
+
+# SR Linux needs a privileged container. This RoleBinding is the declarative
+# equivalent of `oc adm policy add-scc-to-user privileged -z network-lab`.
+- name: Grant the privileged SCC to the router service account
+  kubernetes.core.k8s:
+    host: "{{ openshift_api_url | default(omit, true) }}"
+    api_key: "{{ openshift_api_token | default(omit, true) }}"
+    validate_certs: "{{ controller_validate_certs }}"
+    definition:
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: RoleBinding
+      metadata:
+        name: network-lab-scc-privileged
+        namespace: "{{ router_namespace }}"
+      roleRef:
+        apiGroup: rbac.authorization.k8s.io
+        kind: ClusterRole
+        name: system:openshift:scc:privileged
+      subjects:
+        - kind: ServiceAccount
+          name: network-lab
+          namespace: "{{ router_namespace }}"
+
+- name: Deploy each SR Linux router (Deployment + Service)
+  kubernetes.core.k8s:
+    host: "{{ openshift_api_url | default(omit, true) }}"
+    api_key: "{{ openshift_api_token | default(omit, true) }}"
+    validate_certs: "{{ controller_validate_certs }}"
+    definition: "{{ lookup('ansible.builtin.template', item.1) | from_yaml }}"
+  loop: "{{ router_records | product(['srlinux-deployment.yaml.j2', 'srlinux-service.yaml.j2']) | list }}"
+  loop_control:
+    label: "{{ item.0.name }} <- {{ item.1 }}"
+  vars:
+    router_name: "{{ item.0.name }}"
+    router_index: "{{ item.0.index }}"
+
+- name: Wait for each router pod to be Ready
+  kubernetes.core.k8s_info:
+    host: "{{ openshift_api_url | default(omit, true) }}"
+    api_key: "{{ openshift_api_token | default(omit, true) }}"
+    validate_certs: "{{ controller_validate_certs }}"
+    kind: Pod
+    namespace: "{{ router_namespace }}"
+    label_selectors:
+      - "app={{ item.name }}"
+    wait: true
+    wait_condition:
+      type: Ready
+      status: "True"
+    wait_timeout: 300
+  loop: "{{ router_records }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Apply base + EDA config to each SR Linux router
+  ansible.builtin.include_tasks: configure_srlinux.yml
+  loop: "{{ router_records }}"
+  loop_control:
+    loop_var: router
+    label: "{{ router.name }}"
+  when: apply_base_config | default(true) | bool

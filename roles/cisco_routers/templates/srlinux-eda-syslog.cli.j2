@@ -1,0 +1,7 @@
+enter candidate
+set / system logging network-instance mgmt
+set / system logging remote-server {{ eda_syslog_target }} remote-port {{ eda_syslog_port }}
+set / system logging remote-server {{ eda_syslog_target }} transport udp
+set / system logging remote-server {{ eda_syslog_target }} subsystem local6 priority match-above informational
+commit now
+quit

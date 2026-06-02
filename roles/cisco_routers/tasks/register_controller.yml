@@ -1,0 +1,62 @@
+---
+# Register the freshly-deployed routers in the attendee's AAP Controller so they
+# can target them from job templates. Uses the ansible.controller collection.
+#
+# When this playbook runs *as* an AAP job with a "Red Hat Ansible Automation
+# Platform" credential attached, CONTROLLER_HOST / CONTROLLER_OAUTH_TOKEN are
+# injected automatically and the defaults pick them up. Locally, export
+# CONTROLLER_HOST and CONTROLLER_TOKEN (or pass -e controller_host=... etc).
+#
+# module_defaults applies the auth args to every ansible.controller.* call.
+
+# Only override host/token when we actually have them; otherwise pass nothing
+# and let the ansible.controller collection auto-detect the env vars injected by
+# an attached AAP credential (passing empty strings would break that).
+- name: Build controller auth defaults
+  ansible.builtin.set_fact:
+    _ctrl_defaults: >-
+      {{ {'validate_certs': controller_validate_certs}
+         | combine({'controller_host': controller_host} if (controller_host | length > 0) else {})
+         | combine({'controller_oauthtoken': controller_oauthtoken} if (controller_oauthtoken | length > 0) else {}) }}
+
+- name: Register routers in AAP Controller
+  module_defaults:
+    group/ansible.controller.controller: "{{ _ctrl_defaults }}"
+  block:
+    - name: Ensure inventory exists
+      ansible.controller.inventory:
+        name: "{{ controller_inventory_name }}"
+        organization: "{{ controller_org }}"
+        description: "Cisco/network lab routers added by AddCisco2EDA"
+
+    - name: Ensure machine credential for router login
+      ansible.controller.credential:
+        name: "{{ controller_credential_name }}"
+        organization: "{{ controller_org }}"
+        credential_type: "Machine"
+        inputs:
+          username: "{{ srlinux_admin_user if router_nos == 'srlinux' else cisco_iol_username }}"
+          password: "{{ srlinux_admin_password if router_nos == 'srlinux' else cisco_iol_password }}"
+
+    - name: Add each router as a host
+      ansible.controller.host:
+        name: "{{ item.name }}"
+        inventory: "{{ controller_inventory_name }}"
+        enabled: true
+        variables:
+          ansible_host: "{{ item.name }}.{{ router_namespace }}.svc"
+          nos: "{{ router_nos }}"
+          loopback: "{{ loopback_base }}.{{ item.index }}"
+          ansible_connection: "{{ 'ansible.netcommon.httpapi' if router_nos == 'srlinux' else 'ansible.netcommon.network_cli' }}"
+          ansible_network_os: "{{ 'nokia.srlinux.srlinux' if router_nos == 'srlinux' else 'cisco.ios.ios' }}"
+          ansible_httpapi_use_ssl: false
+          ansible_httpapi_port: 80
+      loop: "{{ router_records }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Group the routers
+      ansible.controller.group:
+        name: "{{ 'srlinux' if router_nos == 'srlinux' else 'ios' }}"
+        inventory: "{{ controller_inventory_name }}"
+        hosts: "{{ router_records | map(attribute='name') | list }}"

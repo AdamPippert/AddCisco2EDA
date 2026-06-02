@@ -1,0 +1,27 @@
+! Cisco IOL startup config rendered by the playbook (router_nos == cisco_iol).
+! Applied with cisco.ios over network_cli. Mirrors the SR Linux base config:
+! hostname, loopback, management/SSH, NETCONF, and syslog -> EDA.
+hostname {{ router_name }}
+!
+interface Loopback0
+ ip address {{ loopback_base }}.{{ router_index }} 255.255.255.255
+ no shutdown
+!
+ip domain name lab.local
+crypto key generate rsa modulus 2048
+username {{ cisco_iol_username }} privilege 15 secret {{ cisco_iol_password }}
+line vty 0 4
+ login local
+ transport input ssh
+!
+netconf-yang
+!
+{% if wire_eda %}
+logging host {{ eda_syslog_target }} transport udp port {{ eda_syslog_port }}
+logging trap informational
+! Example EEM applet: turn a link-down log into an explicit EDA-friendly message
+event manager applet IF_DOWN
+ event syslog pattern "Interface .*, changed state to down"
+ action 1.0 syslog priority informational msg "EDA-EVENT interface-down on {{ router_name }}"
+{% endif %}
+end

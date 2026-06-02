@@ -1,0 +1,47 @@
+---
+# Cisco IOS-on-Linux (IOL) router. IOL is a process, not a KVM VM, so it runs
+# on this cluster. The image is NOT public and NOT redistributable: you must
+# build/push a container that wraps a CML-licensed IOL binary and set
+# cisco_iol_image. See README "Cisco IOL upgrade path".
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ router_name }}
+  namespace: {{ router_namespace }}
+  labels:
+    app: {{ router_name }}
+    nos: cisco-iol
+{% for k, v in router_labels.items() %}
+    {{ k }}: {{ v }}
+{% endfor %}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: {{ router_name }}}
+  template:
+    metadata:
+      labels:
+        app: {{ router_name }}
+        nos: cisco-iol
+{% for k, v in router_labels.items() %}
+        {{ k }}: {{ v }}
+{% endfor %}
+    spec:
+      serviceAccountName: network-lab
+      hostname: {{ router_name }}
+      containers:
+        - name: iol
+          image: {{ cisco_iol_image }}
+          securityContext:
+            privileged: true
+          ports:
+            - {name: ssh, containerPort: 22}
+            - {name: netconf, containerPort: 830}
+          resources:
+            requests: {cpu: "500m", memory: "1Gi"}
+            limits: {cpu: "2", memory: "2Gi"}
+          readinessProbe:
+            tcpSocket: {port: 22}
+            initialDelaySeconds: 45
+            periodSeconds: 10

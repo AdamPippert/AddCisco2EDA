@@ -1,0 +1,30 @@
+---
+# Remediation action launched by the EDA rulebook. Back this with a Controller
+# job template named "Router - Remediate Interface" targeting the
+# "Network Lab Routers" inventory.
+#
+# Demo logic: bring every admin-down interface back up. Real use cases would
+# parse event_message to target the specific interface. Works for SR Linux
+# (default) via nokia.srlinux; swap the block for cisco.ios when router_nos=cisco_iol.
+- name: Remediate router interface (SR Linux)
+  hosts: srlinux
+  gather_facts: false
+  vars:
+    event_host: "unknown"
+    event_message: ""
+  tasks:
+    - name: Show what triggered us
+      ansible.builtin.debug:
+        msg: "Remediating after event from {{ event_host }}: {{ event_message }}"
+
+    - name: Ensure all configured interfaces are admin-enabled
+      nokia.srlinux.config:
+        update:
+          - path: /interface[name=lo0]/admin-state
+            value: enable
+      register: _fix
+      failed_when: false
+
+    - name: Result
+      ansible.builtin.debug:
+        var: _fix

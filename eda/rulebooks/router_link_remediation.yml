@@ -1,0 +1,37 @@
+---
+# Event-Driven Ansible rulebook: react to router link-down syslog events.
+#
+# The routers deployed by this playbook send syslog to the Service this rulebook
+# activation listens on (default UDP 5140). When a link goes down, EDA launches
+# a remediation job template in the Controller.
+#
+# This is intentionally a starting point - attendees extend the rules to build
+# their own closed-loop use cases.
+- name: Router link remediation
+  hosts: all
+  sources:
+    - name: Router syslog
+      ansible.eda.syslog:
+        host: 0.0.0.0
+        port: 5140
+
+  rules:
+    - name: Re-enable an interface that went down
+      condition: >-
+        event.payload.message is defined and
+        (event.payload.message is search("changed state to down") or
+         event.payload.message is search("EDA-EVENT interface-down"))
+      action:
+        run_job_template:
+          name: "Router - Remediate Interface"
+          organization: "Default"
+          job_args:
+            extra_vars:
+              event_host: "{{ event.payload.host | default('unknown') }}"
+              event_message: "{{ event.payload.message | default('') }}"
+
+    - name: Log everything else (visibility while building rules)
+      condition: event.payload is defined
+      action:
+        debug:
+          msg: "Router event from {{ event.payload.host | default('?') }}: {{ event.payload.message | default(event.payload) }}"

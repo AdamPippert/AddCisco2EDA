@@ -1,0 +1,58 @@
+---
+# One Deployment per router. SR Linux must run as a privileged container and be
+# launched with its NOS process as the container command (the stock image
+# entrypoint runs boot setup then execs /bin/bash, which would exit). Validated
+# on OpenShift 4.16 with the privileged SCC bound to this Service Account.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ router_name }}
+  namespace: {{ router_namespace }}
+  labels:
+    app: {{ router_name }}
+    nos: srlinux
+{% for k, v in router_labels.items() %}
+    {{ k }}: {{ v }}
+{% endfor %}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: {{ router_name }}
+  template:
+    metadata:
+      labels:
+        app: {{ router_name }}
+        nos: srlinux
+{% for k, v in router_labels.items() %}
+        {{ k }}: {{ v }}
+{% endfor %}
+    spec:
+      serviceAccountName: network-lab
+      hostname: {{ router_name }}
+      containers:
+        - name: srlinux
+          image: {{ srlinux_image }}
+          args: ["/opt/srlinux/bin/sr_linux"]
+          stdin: true
+          tty: true
+          securityContext:
+            privileged: true
+          ports:
+            - {name: ssh, containerPort: 22}
+            - {name: gnmi, containerPort: 57400}
+            - {name: json-rpc, containerPort: 80}
+            - {name: json-rpc-tls, containerPort: 443}
+          resources:
+            requests:
+              cpu: "{{ srlinux_cpu_request }}"
+              memory: "{{ srlinux_mem_request }}"
+            limits:
+              cpu: "{{ srlinux_cpu_limit }}"
+              memory: "{{ srlinux_mem_limit }}"
+          readinessProbe:
+            tcpSocket: {port: 22}
+            initialDelaySeconds: 30
+            periodSeconds: 10

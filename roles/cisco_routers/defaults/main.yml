@@ -1,0 +1,68 @@
+---
+# ---------------------------------------------------------------------------
+# How many routers to add. This is the value an AAP survey / extra-var sets.
+# Allowed: 1 or 2 (see survey.json). Override with -e router_count=2.
+# ---------------------------------------------------------------------------
+router_count: 1
+
+# Which network OS to deploy.
+#   srlinux    -> Nokia SR Linux container  (free, no license, runs without KVM) [DEFAULT]
+#   cisco_iol  -> Cisco IOS-on-Linux        (real Cisco IOS; requires a licensed
+#                                             CML IOL image you supply, see README)
+router_nos: srlinux
+
+# OpenShift placement
+router_namespace: network-lab
+router_name_prefix: r            # produces r1, r2, ...
+router_labels:
+  app.kubernetes.io/part-of: eda-network-lab
+
+# ---- Nokia SR Linux settings -------------------------------------------------
+srlinux_image: ghcr.io/nokia/srlinux:latest
+srlinux_admin_user: admin
+# Never hardcode the password. Supply it via the AAP survey field
+# "SR Linux admin password" or export SRLINUX_ADMIN_PASSWORD before a local run.
+# A fresh srlinux container boots with Nokia's published factory default
+# (see README "Router credentials") -- set that value here at runtime.
+srlinux_admin_password: "{{ lookup('ansible.builtin.env', 'SRLINUX_ADMIN_PASSWORD') }}"
+srlinux_cpu_request: "500m"
+srlinux_mem_request: "1Gi"
+srlinux_cpu_limit: "2"
+srlinux_mem_limit: "2Gi"
+# Each router gets a loopback at <loopback_base>.<index>/32 (r1 -> 10.255.0.1)
+loopback_base: "10.255.0"
+
+# ---- Cisco IOL settings (only used when router_nos == cisco_iol) -------------
+# You MUST push this image to an accessible registry yourself; it is NOT public
+# and NOT redistributable. See README "Cisco IOL upgrade path".
+cisco_iol_image: ""                       # e.g. image-registry.../cisco-iol:17.x
+cisco_iol_username: admin
+# Supply via survey field "Cisco IOL password" or export CISCO_IOL_PASSWORD.
+cisco_iol_password: "{{ lookup('ansible.builtin.env', 'CISCO_IOL_PASSWORD') }}"
+
+# ---- AAP Controller registration --------------------------------------------
+register_in_controller: true
+# Left empty here on purpose. When this runs as an AAP job with a
+# "Red Hat Ansible Automation Platform" credential attached, the collection
+# auto-detects CONTROLLER_HOST / CONTROLLER_OAUTH_TOKEN from the injected env.
+# For local runs, export CONTROLLER_HOST and CONTROLLER_OAUTH_TOKEN (or
+# CONTROLLER_TOKEN), or pass -e controller_host=... -e controller_oauthtoken=...
+controller_host: "{{ lookup('ansible.builtin.env', 'CONTROLLER_HOST') }}"
+controller_oauthtoken: "{{ lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') or lookup('ansible.builtin.env', 'CONTROLLER_TOKEN') }}"
+controller_validate_certs: false
+controller_inventory_name: "Network Lab Routers"
+controller_credential_name: "Network Lab - Router Login"
+controller_org: "Default"
+
+# ---- Event-Driven Ansible wiring --------------------------------------------
+# When true, each router is configured to send syslog to an EDA syslog source.
+wire_eda: true
+# In-cluster host the routers send syslog to. Defaults to the EDA syslog
+# activation Service this playbook creates. Override if you front it differently.
+eda_syslog_service: "router-eda-syslog"
+eda_syslog_port: 5140
+
+# Connection knobs. When run *inside* the cluster (an AAP execution environment)
+# the routers are reachable at their Service DNS, so no port-forward is needed.
+# For a laptop run, set use_port_forward=true.
+use_port_forward: false

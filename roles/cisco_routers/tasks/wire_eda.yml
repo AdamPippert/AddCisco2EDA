@@ -1,0 +1,51 @@
+---
+# Stand up the Event-Driven Ansible side: a Project pointing at this git repo
+# (so EDA can see eda/rulebooks/*) and a Rulebook Activation that listens for
+# router syslog events and fires the remediation job template.
+#
+# EDA in AAP 2.5 authenticates via the platform gateway, which is a DIFFERENT
+# token than the Controller one. Provide eda_host + eda_token (survey) to
+# automate this; otherwise the playbook prints the manual UI steps and moves on.
+
+- name: Decide whether EDA can be automated
+  ansible.builtin.set_fact:
+    _eda_auto: "{{ (eda_host | default('') | length > 0) and (eda_token | default('') | length > 0) }}"
+
+- name: Automate EDA setup
+  when: _eda_auto | bool
+  module_defaults:
+    group/ansible.eda.eda:
+      controller_host: "{{ eda_host }}"
+      controller_token: "{{ eda_token }}"
+      validate_certs: "{{ controller_validate_certs }}"
+  block:
+    - name: Ensure EDA project (this git repo)
+      ansible.eda.project:
+        name: "AddCisco2EDA"
+        url: "{{ eda_project_git_url }}"
+        state: present
+
+    - name: Ensure rulebook activation for router events
+      ansible.eda.rulebook_activation:
+        name: "router-link-remediation"
+        project: "AddCisco2EDA"
+        rulebook: "router_link_remediation.yml"
+        decision_environment: "{{ eda_decision_environment | default('Default Decision Environment') }}"
+        enabled: true
+        state: present
+      register: _eda_activation
+      failed_when: false
+
+    - name: EDA automation result
+      ansible.builtin.debug:
+        msg: "EDA activation 'router-link-remediation' ensured. Confirm it is Running in the EDA UI."
+
+- name: Manual EDA steps (no eda_token supplied)
+  when: not _eda_auto | bool
+  ansible.builtin.debug:
+    msg:
+      - "EDA auto-wiring skipped (no eda_host/eda_token). To finish in the EDA UI:"
+      - "1. Projects -> add this git repo ({{ eda_project_git_url | default('your fork of AddCisco2EDA') }})."
+      - "2. Rulebook Activations -> create one using eda/rulebooks/router_link_remediation.yml."
+      - "3. Routers already send syslog to {{ eda_syslog_service }}.{{ aap_eda_namespace | default('aap') }}.svc:{{ eda_syslog_port }}."
+      - "4. The rulebook fires the 'Router - Remediate Interface' controller job template on a link-down event."

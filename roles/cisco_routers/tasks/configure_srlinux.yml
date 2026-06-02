@@ -1,0 +1,74 @@
+---
+# Push config to one SR Linux router (loop var: `router`).
+#
+# SR Linux drops you straight into the sr_cli shell on SSH login, so we pipe
+# newline-separated CLI commands to stdin (validated on OpenShift 4.16 with
+# ghcr.io/nokia/srlinux). This needs `sshpass` in the execution environment;
+# the whole step is best-effort (factory config already has SSH + admin + gNMI,
+# so the routers are usable even if this is skipped).
+#
+# In-cluster (AAP EE): reach the router directly at its Service DNS.
+# Laptop run (use_port_forward=true): oc port-forward then ssh localhost.
+
+- name: "[{{ router.name }}] Determine SSH target"
+  ansible.builtin.set_fact:
+    _router_ssh_host: "{{ '127.0.0.1' if use_port_forward | bool else router.name ~ '.' ~ router_namespace ~ '.svc' }}"
+    _router_ssh_port: "{{ (18000 + (router.index | int)) if use_port_forward | bool else 22 }}"
+
+- name: "[{{ router.name }}] Start port-forward (laptop runs only)"
+  ansible.builtin.shell: >-
+    nohup oc port-forward -n {{ router_namespace }}
+    svc/{{ router.name }} {{ _router_ssh_port }}:22 >/tmp/pf-{{ router.name }}.log 2>&1 &
+  changed_when: false
+  when: use_port_forward | bool
+
+- name: "[{{ router.name }}] Wait for SSH to answer"
+  ansible.builtin.wait_for:
+    host: "{{ _router_ssh_host }}"
+    port: "{{ _router_ssh_port }}"
+    timeout: 120
+
+- name: "[{{ router.name }}] Render base config"
+  ansible.builtin.set_fact:
+    _base_cli: "{{ lookup('ansible.builtin.template', 'srlinux-base.cli.j2') }}"
+  vars:
+    router_name: "{{ router.name }}"
+    router_index: "{{ router.index }}"
+
+- name: "[{{ router.name }}] Apply base config over SSH"
+  ansible.builtin.shell:
+    cmd: >-
+      printf '%s' "{{ _base_cli }}" |
+      sshpass -p '{{ srlinux_admin_password }}'
+      ssh -p {{ _router_ssh_port }}
+      -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20
+      {{ srlinux_admin_user }}@{{ _router_ssh_host }}
+  register: _base_apply
+  changed_when: "'All changes have been committed' in _base_apply.stdout"
+  failed_when: false
+
+- name: "[{{ router.name }}] Render EDA syslog config"
+  ansible.builtin.set_fact:
+    _eda_cli: "{{ lookup('ansible.builtin.template', 'srlinux-eda-syslog.cli.j2') }}"
+  vars:
+    eda_syslog_target: "{{ eda_syslog_service }}.{{ aap_eda_namespace | default('aap') }}.svc"
+  when: wire_eda | bool
+
+- name: "[{{ router.name }}] Apply EDA syslog config over SSH (best-effort)"
+  ansible.builtin.shell:
+    cmd: >-
+      printf '%s' "{{ _eda_cli }}" |
+      sshpass -p '{{ srlinux_admin_password }}'
+      ssh -p {{ _router_ssh_port }}
+      -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20
+      {{ srlinux_admin_user }}@{{ _router_ssh_host }}
+  register: _eda_apply
+  changed_when: "'All changes have been committed' in _eda_apply.stdout"
+  failed_when: false
+  when: wire_eda | bool
+
+- name: "[{{ router.name }}] Config result"
+  ansible.builtin.debug:
+    msg:
+      - "base config: {{ 'applied' if (_base_apply.stdout is defined and 'committed' in _base_apply.stdout) else 'NOT applied - check sshpass in EE / connectivity (router still usable via factory config)' }}"
+      - "eda syslog: {{ 'applied' if (wire_eda | bool and _eda_apply.stdout is defined and 'committed' in _eda_apply.stdout) else ('skipped' if not wire_eda | bool else 'best-effort - verify syslog model for this SR Linux version') }}"

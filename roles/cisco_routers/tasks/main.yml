@@ -1,0 +1,38 @@
+---
+- name: Validate requested router count
+  ansible.builtin.assert:
+    that:
+      - router_count | int >= 1
+      - router_count | int <= 2
+    fail_msg: "router_count must be 1 or 2 (got '{{ router_count }}')."
+    success_msg: "Deploying {{ router_count }} router(s) [nos={{ router_nos }}]."
+
+- name: Build the router list (r1, r2, ...)
+  ansible.builtin.set_fact:
+    router_records: "{{ router_records | default([]) + [{'name': router_name_prefix ~ item, 'index': item}] }}"
+  loop: "{{ range(1, (router_count | int) + 1) | list }}"
+
+- name: Deploy Nokia SR Linux routers
+  ansible.builtin.include_tasks: deploy_srlinux.yml
+  when: router_nos == 'srlinux'
+
+- name: Deploy Cisco IOL routers
+  ansible.builtin.include_tasks: deploy_cisco_iol.yml
+  when: router_nos == 'cisco_iol'
+
+- name: Register routers in AAP Controller inventory
+  ansible.builtin.include_tasks: register_controller.yml
+  when: register_in_controller | bool
+
+- name: Wire routers into Event-Driven Ansible
+  ansible.builtin.include_tasks: wire_eda.yml
+  when: wire_eda | bool
+
+- name: Summary
+  ansible.builtin.debug:
+    msg:
+      - "{{ router_count }} {{ router_nos }} router(s) deployed to namespace '{{ router_namespace }}'."
+      - "In-cluster SSH: {{ router_records | map(attribute='name') | map('regex_replace', '^(.*)$', '\\1.' ~ router_namespace ~ '.svc:22') | list }}"
+      - "Login: {{ srlinux_admin_user if router_nos == 'srlinux' else cisco_iol_username }} / (see vars)"
+      - "Registered in AAP inventory: {{ controller_inventory_name if register_in_controller | bool else 'skipped' }}"
+      - "Next: write your demo playbook against these hosts (see examples/ and PROMPTS.md)."

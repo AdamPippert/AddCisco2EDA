@@ -1,0 +1,10 @@
+enter candidate
+set / system name host-name {{ router_name }}
+set / interface lo0 admin-state enable
+set / interface lo0 subinterface 0 ipv4 admin-state enable
+set / interface lo0 subinterface 0 ipv4 address {{ loopback_base }}.{{ router_index }}/32
+set / network-instance default interface lo0.0
+set / system json-rpc-server admin-state enable
+set / system json-rpc-server network-instance mgmt http admin-state enable
+commit now
+quit

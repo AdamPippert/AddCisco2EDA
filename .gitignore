@@ -1,0 +1,13 @@
+# Installed collections (pulled via collections/requirements.yml)
+collections/ansible_collections/
+
+# Ansible noise
+*.retry
+__pycache__/
+*.pyc
+
+# Local env / secrets (never commit)
+.env
+*.key
+*.pem
+kubeconfig*

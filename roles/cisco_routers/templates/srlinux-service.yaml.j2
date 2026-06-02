@@ -1,0 +1,20 @@
+---
+# Stable in-cluster endpoint for each router. AAP execution environments and
+# the EDA controller (both in this cluster) reach the device at
+#   {{ router_name }}.{{ router_namespace }}.svc.cluster.local
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ router_name }}
+  namespace: {{ router_namespace }}
+  labels:
+    app: {{ router_name }}
+    nos: srlinux
+spec:
+  selector:
+    app: {{ router_name }}
+  ports:
+    - {name: ssh, port: 22, targetPort: 22}
+    - {name: gnmi, port: 57400, targetPort: 57400}
+    - {name: json-rpc, port: 80, targetPort: 80}
+    - {name: json-rpc-tls, port: 443, targetPort: 443}

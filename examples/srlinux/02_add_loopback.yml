@@ -1,0 +1,28 @@
+---
+# STARTER 2 (Nokia SR Linux): push config (idempotent).
+# Adds a loopback and a description - a tiny "change" you can build a demo around.
+- name: Configure a loopback on SR Linux
+  hosts: srlinux
+  gather_facts: false
+  vars:
+    demo_loopback_id: 100
+    demo_loopback_addr: "192.0.2.{{ hostvars[inventory_hostname].loopback.split('.')[-1] | default('1') }}/32"
+  tasks:
+    - name: Create loopback{{ demo_loopback_id }}
+      nokia.srlinux.config:
+        update:
+          - path: "/interface[name=lo{{ demo_loopback_id }}]"
+            value:
+              admin-state: enable
+              description: "configured by attendee demo playbook"
+              subinterface:
+                - index: 0
+                  ipv4:
+                    admin-state: enable
+                    address:
+                      - ip-prefix: "{{ demo_loopback_addr }}"
+      register: result
+
+    - name: Show result
+      ansible.builtin.debug:
+        var: result

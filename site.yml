@@ -1,0 +1,31 @@
+---
+# =============================================================================
+# AddCisco2EDA - add 1-2 routers to an AAP + OpenShift workshop environment
+# =============================================================================
+# Run this from AAP as a Job Template (recommended) or locally. The number of
+# routers comes from the `router_count` survey variable / extra-var (1 or 2).
+#
+# AAP usage:
+#   1. Add this repo as a Project.
+#   2. Create a Job Template on this playbook (site.yml).
+#   3. Attach an OpenShift credential (sets openshift_api_url/token) and a
+#      "Red Hat Ansible Automation Platform" credential (for controller auth).
+#   4. Import survey.json and launch.
+#
+# Local usage:
+#   export CONTROLLER_HOST=https://<your-aap> CONTROLLER_TOKEN=<token>
+#   oc login <your-cluster>            # or set openshift_api_url/token
+#   ansible-playbook site.yml -e router_count=2 -e use_port_forward=true
+# =============================================================================
+- name: Add Cisco/network routers to the workshop environment
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  vars:
+    # Self-service knobs (override via survey / -e). Empty cluster/controller
+    # values fall back to in-cluster / kubeconfig / AAP-injected auth.
+    openshift_api_url: "{{ lookup('ansible.builtin.env', 'OPENSHIFT_API_URL') }}"
+    openshift_api_token: "{{ lookup('ansible.builtin.env', 'OPENSHIFT_API_TOKEN') }}"
+    eda_project_git_url: "https://github.com/AdamPippert/AddCisco2EDA.git"
+  roles:
+    - role: cisco_routers

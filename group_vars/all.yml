@@ -1,0 +1,15 @@
+---
+# Cross-cutting defaults (override via survey / -e as needed).
+# Most knobs live in roles/cisco_routers/defaults/main.yml.
+
+# Namespace where AAP (controller + EDA) runs in the attendee's cluster.
+# Routers send syslog to the EDA syslog service in this namespace.
+aap_eda_namespace: aap
+
+# EDA automation auth (optional). Leave empty to print manual UI steps instead.
+eda_host: "{{ lookup('ansible.builtin.env', 'EDA_HOST') }}"
+eda_token: "{{ lookup('ansible.builtin.env', 'EDA_TOKEN') }}"
+eda_decision_environment: "Default Decision Environment"
+
+# Git URL of the attendee's fork (used when auto-creating the EDA project).
+eda_project_git_url: "https://github.com/AdamPippert/AddCisco2EDA.git"

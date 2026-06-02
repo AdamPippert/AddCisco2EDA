@@ -1,0 +1,10 @@
+---
+# The playbook itself only needs localhost - it talks to OpenShift and AAP over
+# their APIs and deploys the routers as pods. The routers are registered in AAP
+# Controller dynamically (see roles/cisco_routers/tasks/register_controller.yml),
+# which is where attendees target them from.
+all:
+  hosts:
+    localhost:
+      ansible_connection: local
+      ansible_python_interpreter: "{{ ansible_playbook_python }}"
